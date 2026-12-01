@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="student.css?v=20261125a">
+  <link rel="stylesheet" href="student.css?v=20261201a">
 </head>
 <body>
 
@@ -32,10 +32,11 @@
         <option value="3ث-عام">3 ثانوي - عام</option>
         <option value="3ث-بكلوريا">3 ثانوي - بكلوريا</option>
       </select>
+      <!-- [EN2] صف واحد دائمًا (حتى على الموبايل): البلد (كتابة) • المحافظة (قائمة تتبع القطر) • القطر (قائمة دول) -->
       <div class="entry-row3">
-        <input type="text" id="studentCountry" class="entry-field" placeholder="البلد" autocomplete="country-name">
-        <input type="text" id="studentGov" class="entry-field" placeholder="المحافظة" autocomplete="address-level1">
-        <input type="text" id="studentDistr" class="entry-field" placeholder="القطر" autocomplete="address-level2">
+        <input type="text" id="studentCountry" class="entry-field" placeholder="البلد" autocomplete="off">
+        <select id="studentGov" class="entry-field"><option value="">المحافظة</option></select>
+        <select id="studentDistr" class="entry-field"><option value="">القطر</option></select>
       </div>
       <input type="text" id="studentSecret" class="entry-field entry-code" placeholder="كود الاشتراك (إن وُجد)" autocomplete="off" style="direction:ltr;text-align:center;letter-spacing:2px;font-weight:700">
       <div id="secretErr" class="entry-err"></div>
@@ -148,7 +149,7 @@
 <div class="save-menu" id="saveMenu" style="display:none"></div>
 <audio id="audioEl" autoplay playsinline></audio>
 <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
-<script src="config.js?v=20261125a"></script>
+<script src="config.js?v=20261125d"></script>
 <script>
 /* [PR3] وضع ولي الأمر: live.html?p=كود ⇒ صفحة نتائج فقط، ولا يعمل كود الطالب (نوقف تحميل بقية الملفات) */
 (function(){
@@ -183,15 +184,15 @@
   go(0);
 })();
 </script>
-<script src="home-data.js?v=20261125a"></script>
-<script src="render.js?v=20261125a"></script>
-<script src="chatbox.js?v=20261125a"></script>
-<script src="projectile.js?v=20261125a"></script>
-<script src="widgets-s.js?v=20261125a"></script>
-<script src="video-s.js?v=20261125a"></script>
-<script src="examview.js?v=20261125a"></script>
-<script src="student.js?v=20261125a"></script>
-<script src="student-cam.js?v=20261125a"></script>
+<script src="home-data.js?v=20261125d"></script>
+<script src="render.js?v=20261125d"></script>
+<script src="chatbox.js?v=20261125d"></script>
+<script src="projectile.js?v=20261125d"></script>
+<script src="widgets-s.js?v=20261125d"></script>
+<script src="video-s.js?v=20261125d"></script>
+<script src="examview.js?v=20261125d"></script>
+<script src="student.js?v=20261201a"></script>
+<script src="student-cam.js?v=20261125d"></script>
 
 
 <script>(function(){var r=new URLSearchParams(location.search).get("room");if(r)document.getElementById("homeLink").href="index.html?room="+encodeURIComponent(r);})();</script>

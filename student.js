@@ -160,9 +160,42 @@
         const grade = store.get('mc_grade') || '';
         if (grade && $('studentGrade')) $('studentGrade').value = grade;
         $('studentCountry').value = store.get('mc_country') || '';
-        $('studentGov').value = store.get('mc_gov') || '';
-        $('studentDistr').value = store.get('mc_distr') || '';
+        geoInit(store.get('mc_distr') || '', store.get('mc_gov') || '');
     }
+    /* [EN3] «القطر» = قائمة دول عربية، و«المحافظة» تُملأ تلقائيًا حسب القطر المختار (القيم المحفوظة سابقًا بالكتابة تبقى كما هي) */
+    const GEO = {
+        'مصر': ['القاهرة','الجيزة','الإسكندرية','القليوبية','الشرقية','الدقهلية','الغربية','المنوفية','كفر الشيخ','البحيرة','دمياط','بورسعيد','الإسماعيلية','السويس','شمال سيناء','جنوب سيناء','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','البحر الأحمر','الوادي الجديد','مطروح'],
+        'السعودية': ['الرياض','مكة المكرمة','المدينة المنورة','القصيم','المنطقة الشرقية','عسير','تبوك','حائل','الحدود الشمالية','جازان','نجران','الباحة','الجوف'],
+        'الإمارات': ['أبوظبي','دبي','الشارقة','عجمان','أم القيوين','رأس الخيمة','الفجيرة'],
+        'الكويت': ['العاصمة','حولي','الفروانية','الأحمدي','الجهراء','مبارك الكبير'],
+        'قطر': ['الدوحة','الريان','الوكرة','الخور','الشمال','أم صلال','الظعاين','الشحانية'],
+        'البحرين': ['العاصمة','المحرق','الجنوبية','الشمالية'],
+        'عُمان': ['مسقط','ظفار','مسندم','البريمي','الداخلية','شمال الباطنة','جنوب الباطنة','جنوب الشرقية','شمال الشرقية','الظاهرة','الوسطى'],
+        'الأردن': ['عمّان','إربد','الزرقاء','البلقاء','مادبا','الكرك','الطفيلة','معان','العقبة','جرش','عجلون','المفرق'],
+        'فلسطين': ['القدس','رام الله والبيرة','نابلس','الخليل','بيت لحم','جنين','طولكرم','قلقيلية','سلفيت','طوباس','أريحا','غزة','شمال غزة','دير البلح','خان يونس','رفح'],
+        'لبنان': ['بيروت','جبل لبنان','الشمال','الجنوب','البقاع','النبطية','عكار','بعلبك الهرمل'],
+        'العراق': ['بغداد','البصرة','نينوى','أربيل','النجف','كربلاء','السليمانية','دهوك','كركوك','الأنبار','ديالى','صلاح الدين','واسط','ميسان','ذي قار','المثنى','القادسية','بابل'],
+        'ليبيا': ['طرابلس','بنغازي','مصراتة','الزاوية','سبها','البيضاء','طبرق','سرت','الخمس','زليتن'],
+        'السودان': ['الخرطوم','الجزيرة','البحر الأحمر','كسلا','القضارف','النيل الأبيض','النيل الأزرق','نهر النيل','الشمالية','شمال كردفان','جنوب كردفان','شمال دارفور','جنوب دارفور'],
+        'اليمن': ['صنعاء','عدن','تعز','حضرموت','الحديدة','إب','ذمار','مأرب','لحج','أبين'],
+        'سوريا': ['دمشق','ريف دمشق','حلب','حمص','حماة','اللاذقية','طرطوس','إدلب','درعا','السويداء','دير الزور','الحسكة','الرقة','القنيطرة'],
+        'تونس': ['تونس','أريانة','بن عروس','منوبة','نابل','سوسة','صفاقس','القيروان','بنزرت','قابس'],
+        'الجزائر': ['الجزائر','وهران','قسنطينة','عنابة','سطيف','باتنة','البليدة','تلمسان','بجاية','غرداية'],
+        'المغرب': ['الدار البيضاء-سطات','الرباط-سلا-القنيطرة','فاس-مكناس','مراكش-آسفي','طنجة-تطوان-الحسيمة','سوس-ماسة','الشرق','بني ملال-خنيفرة','درعة-تافيلالت'],
+        'دولة أخرى': []
+    };
+    function geoOpts(sel, list, first, cur) {
+        const arr = list.slice(); if (cur && arr.indexOf(cur) < 0) arr.push(cur);   /* حتى لا تضيع قيمة محفوظة سابقًا */
+        sel.innerHTML = ''; const o0 = document.createElement('option'); o0.value = ''; o0.textContent = first; sel.appendChild(o0);
+        arr.forEach(x => { const o = document.createElement('option'); o.value = x; o.textContent = x; sel.appendChild(o); });
+        sel.value = cur || '';
+    }
+    function geoGov(cur) {
+        const c = $('studentDistr').value, list = GEO[c] || [];
+        geoOpts($('studentGov'), c === 'دولة أخرى' ? ['غير محدد'] : list, c ? 'المحافظة' : 'المحافظة', cur);
+    }
+    function geoInit(country, gov) { geoOpts($('studentDistr'), Object.keys(GEO), 'القطر', country); geoGov(gov); }
+    $('studentDistr').addEventListener('change', () => { geoGov(''); });
     fillFormFromStorage();
 
     /* حفظ كل البيانات محليًا + في Firebase عند كل تغيير (حتى لا تضيع) */
@@ -1074,7 +1107,8 @@
         wrap.classList.toggle('fit-width', !isF && mode === 'width');
         wrap.style.overflowX = (!isF && mode === 'width') ? 'hidden' : 'auto';
         wrap.style.background = (!isF && mode === 'width') ? (pg.bg || '') : '';   /* عند ملاءمة العرض تمتد خلفية السبورة */
-        if (mode === 'one') scale = 1;
+        const natK = (isF && fileMeta && fileMeta.mode === 'pdf') ? 96 / 72 : 1;   /* [NK1] الحجم الطبيعي للـPDF عند المعلم = 96/72 (وليس 1) فكان يظهر أصغر */
+        if (mode === 'one') scale = natK;
         else if (mode === 'width') { scale = W / pg.w; if (pg.h * scale > H) scale = (W - sb) / pg.w; }   /* [MC2] بلا هوامش */
         else if (mode === 'page') scale = Math.min(wrap.clientWidth / pg.w, H / pg.h);
         if (pg.zoom && !isF) { mode = 'one'; scale = pg.zoom; wrap.style.overflowX = 'auto'; wrap.classList.remove('fit-width'); wrap.style.background = ''; }
@@ -1109,7 +1143,7 @@
         if (liveCv.height !== ch) liveCv.height = ch;
         paintPage(baseCx, pg, curK);
         redrawLive();
-        $('zoomVal').textContent = Math.round(scale * 100) + '%';
+        $('zoomVal').textContent = Math.round(scale / ((viewMode === 'file' && fileMeta && fileMeta.mode === 'pdf') ? 96 / 72 : 1) * 100) + '%';
         if (viewMode !== 'file') $('curNum').textContent = order.indexOf(active) + 1;
         if (changed) applyView();
     }
@@ -1192,7 +1226,7 @@
         baseCv.width = liveCv.width = Math.round(pg.w * curK);
         baseCv.height = liveCv.height = Math.round(pg.h * curK);
         paintPage(baseCx, pg, curK); redrawLive();
-        $('zoomVal').textContent = Math.round(scale * 100) + '%';
+        $('zoomVal').textContent = Math.round(scale / ((viewMode === 'file' && fileMeta && fileMeta.mode === 'pdf') ? 96 / 72 : 1) * 100) + '%';
         $('fitBtn').querySelector('.bl').textContent = '100%'; $('fitBtn').dataset.mode = 'free';
     }
     /* [MC4] تكبير السبورة/الملف بالإصبعين (Pinch) مع بقاء النقطة بين الإصبعين ثابتة */
