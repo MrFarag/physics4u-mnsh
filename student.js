@@ -156,12 +156,20 @@
     /* استرجاع البيانات المحفوظة محليًا وتعبئة الحقول تلقائيًا */
     function fillFormFromStorage() {
         $('studentName').value = store.get('mc_name') || '';
-        $('studentPhone').value = store.get('mc_phone') || '';
+        $('studentPhone').value = '';   /* [EN5] يُملأ بعد تحديد القطر (لنزع مفتاح الدولة المحفوظ) */
         const grade = store.get('mc_grade') || '';
         if (grade && $('studentGrade')) $('studentGrade').value = grade;
         $('studentCountry').value = store.get('mc_country') || '';
-        geoInit(store.get('mc_distr') || '', store.get('mc_gov') || '');
+        geoInit(store.get('mc_distr') || 'مصر', store.get('mc_gov') || '');
+        cityUpdate();
+        let ph = store.get('mc_phone') || ''; const dk = DIAL[$('studentDistr').value] || '20';
+        if (dk !== '20' && ph.replace(/\D/g, '').indexOf(dk) === 0) ph = ph.replace(/\D/g, '').slice(dk.length);
+        $('studentPhone').value = ph; dialUpdate();
     }
+    /* [EN5] مفتاح الدولة يتغير تلقائيًا مع القطر، ويُحفظ الرقم دوليًا (مفتاح + رقم بلا صفر) لغير مصر؛ ومصر تبقى كما هي (يضيف المدرس 20) */
+    const DIAL = { 'مصر':'20','السعودية':'966','الإمارات':'971','الكويت':'965','قطر':'974','البحرين':'973','عُمان':'968','الأردن':'962','فلسطين':'970','لبنان':'961','العراق':'964','ليبيا':'218','السودان':'249','اليمن':'967','سوريا':'963','تونس':'216','الجزائر':'213','المغرب':'212' };
+    function dialUpdate() { const d = DIAL[$('studentDistr').value] || '20'; const el = $('dialKey'); if (el) el.textContent = '+' + d; }
+    function fullPhone() { const raw = $('studentPhone').value.trim(), d = DIAL[$('studentDistr').value] || '20'; if (d === '20' || !raw) return raw; const n = raw.replace(/\D/g, ''); return n.indexOf(d) === 0 && n.length > 11 ? n : d + n.replace(/^0+/, ''); }
     /* [EN3] «القطر» = قائمة دول عربية، و«المحافظة» تُملأ تلقائيًا حسب القطر المختار (القيم المحفوظة سابقًا بالكتابة تبقى كما هي) */
     const GEO = {
         'مصر': ['القاهرة','الجيزة','الإسكندرية','القليوبية','الشرقية','الدقهلية','الغربية','المنوفية','كفر الشيخ','البحيرة','دمياط','بورسعيد','الإسماعيلية','السويس','شمال سيناء','جنوب سيناء','الفيوم','بني سويف','المنيا','أسيوط','سوهاج','قنا','الأقصر','أسوان','البحر الأحمر','الوادي الجديد','مطروح'],
@@ -194,14 +202,23 @@
         const c = $('studentDistr').value, list = GEO[c] || [];
         geoOpts($('studentGov'), c === 'دولة أخرى' ? ['غير محدد'] : list, c ? 'المحافظة' : 'المحافظة', cur);
     }
+    /* [EN7] مدن كل محافظة (اقتراحات في خلية البلد — ويمكن للطالب كتابة غيرها) */
+    const CITIES = {"مصر": {"القاهرة": "مدينة نصر،مصر الجديدة،المعادي،حلوان،شبرا،عين شمس،المطرية،الزيتون،التجمع الخامس،الشروق،بدر،الرحاب،مدينتي،المقطم،السيدة زينب،وسط البلد،15 مايو،المرج،النزهة،دار السلام،البساتين،الأميرية،الزمالك،العبور", "الجيزة": "الدقي،المهندسين،العجوزة،إمبابة،بولاق الدكرور،الهرم،فيصل،6 أكتوبر،الشيخ زايد،العياط،الصف،أطفيح،البدرشين،الحوامدية،أبو النمرس،كرداسة،أوسيم،منشأة القناطر،الواحات البحرية", "الإسكندرية": "المنتزه،شرق،وسط،غرب،الجمرك،العجمي،العامرية،برج العرب،سيدي جابر،سموحة،العطارين،كرموز،الدخيلة،سيدي بشر", "القليوبية": "بنها،شبرا الخيمة،القناطر الخيرية،الخانكة،قليوب،كفر شكر،طوخ،شبين القناطر،الخصوص،العبور", "الشرقية": "الزقازيق،العاشر من رمضان،بلبيس،أبو حماد،منيا القمح،فاقوس،ههيا،أبو كبير،الحسينية،ديرب نجم،كفر صقر،مشتول السوق،الإبراهيمية،القرين،صان الحجر،القنايات", "الدقهلية": "المنصورة،ميت غمر،طلخا،أجا،السنبلاوين،منية النصر،بلقاس،المطرية،شربين،دكرنس،الجمالية،ميت سلسيل،نبروه،بني عبيد،تمي الأمديد،المنزلة،جمصة", "الغربية": "طنطا،المحلة الكبرى،كفر الزيات،زفتى،السنطة،بسيون،قطور،سمنود", "المنوفية": "شبين الكوم،مدينة السادات،منوف،أشمون،الباجور،قويسنا،بركة السبع،تلا،الشهداء،سرس الليان", "كفر الشيخ": "كفر الشيخ،دسوق،فوه،بيلا،الحامول،سيدي سالم،قلين،بلطيم،مطوبس،الرياض،البرلس", "البحيرة": "دمنهور،كفر الدوار،رشيد،إدكو،أبو حمص،الدلنجات،المحمودية،إيتاي البارود،شبراخيت،كوم حمادة،حوش عيسى،أبو المطامير،النوبارية،وادي النطرون،بدر", "دمياط": "دمياط،رأس البر،فارسكور،كفر سعد،الزرقا،كفر البطيخ،دمياط الجديدة،عزبة البرج", "بورسعيد": "بورسعيد،بورفؤاد،الزهور،الضواحي،العرب،المناخ،الشرق", "الإسماعيلية": "الإسماعيلية،القنطرة شرق،القنطرة غرب،فايد،التل الكبير،القصاصين،أبو صوير", "السويس": "السويس،الأربعين،عتاقة،الجناين،فيصل", "شمال سيناء": "العريش،الشيخ زويد،رفح،بئر العبد،الحسنة،نخل", "جنوب سيناء": "شرم الشيخ،دهب،نويبع،طابا،سانت كاترين،الطور،رأس سدر،أبو رديس،أبو زنيمة", "الفيوم": "الفيوم،سنورس،إطسا،طامية،يوسف الصديق،إبشواي", "بني سويف": "بني سويف،الواسطي،ناصر،إهناسيا،ببا،الفشن،سمسطا،بني سويف الجديدة", "المنيا": "المنيا،ملوي،مغاغة،بني مزار،سمالوط،أبو قرقاص،العدوة،مطاي،دير مواس،المنيا الجديدة", "أسيوط": "أسيوط،ديروط،القوصية،منفلوط،أبنوب،الفتح،أبو تيج،صدفا،الغنايم،البداري،ساحل سليم،أسيوط الجديدة", "سوهاج": "سوهاج،أخميم،جرجا،طهطا،المراغة،طما،البلينا،دار السلام،جهينة،المنشأة،ساقلتة،العسيرات", "قنا": "قنا،نجع حمادي،دشنا،قوص،فرشوط،أبو تشت،نقادة،الوقف،قفط", "الأقصر": "الأقصر،إسنا،أرمنت،الطود،البياضية،القرنة", "أسوان": "أسوان،إدفو،كوم أمبو،دراو،نصر النوبة،أبو سمبل،كلابشة", "البحر الأحمر": "الغردقة،سفاجا،القصير،مرسى علم،رأس غارب،الشلاتين،حلايب", "الوادي الجديد": "الخارجة،الداخلة،الفرافرة،باريس،بلاط", "مطروح": "مرسى مطروح،الحمام،العلمين،الضبعة،سيوة،سيدي براني،السلوم،النجيلة"}, "السعودية": {"الرياض": "الرياض،الخرج،الدرعية،المجمعة،الزلفي،وادي الدواسر،الدوادمي،عفيف،شقراء،الأفلاج", "مكة المكرمة": "مكة المكرمة،جدة،الطائف،رابغ،القنفذة،الليث،خليص،الجموم", "المدينة المنورة": "المدينة المنورة،ينبع،العلا،بدر،خيبر،المهد،الحناكية", "القصيم": "بريدة،عنيزة،الرس،المذنب،البكيرية،البدائع", "المنطقة الشرقية": "الدمام،الخبر،الظهران،الأحساء،الهفوف،الجبيل،القطيف،حفر الباطن،رأس تنورة،النعيرية", "عسير": "أبها،خميس مشيط،بيشة،النماص،محايل عسير،سراة عبيدة،أحد رفيدة", "تبوك": "تبوك،الوجه،ضباء،تيماء،حقل،أملج", "حائل": "حائل،بقعاء،الغزالة،الشنان", "الحدود الشمالية": "عرعر،رفحاء،طريف،العويقيلة", "جازان": "جازان،صبيا،أبو عريش،صامطة،فرسان،بيش", "نجران": "نجران،شرورة،حبونا،بدر الجنوب", "الباحة": "الباحة،بلجرشي،المخواة،العقيق", "الجوف": "سكاكا،دومة الجندل،القريات،طبرجل"}, "الإمارات": {"أبوظبي": "أبوظبي،العين،الظفرة،المرفأ،الرويس،مدينة زايد،ليوا", "دبي": "دبي،ديرة،بر دبي،جبل علي،القوز،الخوانيج،حتا", "الشارقة": "الشارقة،خورفكان،كلباء،دبا الحصن،الذيد،مليحة", "عجمان": "عجمان،مصفوت،مناما", "أم القيوين": "أم القيوين،فلج المعلا", "رأس الخيمة": "رأس الخيمة،الرمس،دفتا،شعم", "الفجيرة": "الفجيرة،دبا الفجيرة،مسافي،البثنة"}, "الكويت": {"العاصمة": "مدينة الكويت،الشويخ،القبلة،الشرق،كيفان،الخالدية،الروضة،النزهة", "حولي": "حولي،السالمية،الجابرية،سلوى،الرميثية،بيان", "الفروانية": "الفروانية،خيطان،جليب الشيوخ،العارضية،الأندلس", "الأحمدي": "الأحمدي،الفحيحيل،المنقف،الفنطاس،أبو حليفة،الصباحية", "الجهراء": "الجهراء،القصر،العيون،تيماء،النعيم", "مبارك الكبير": "مبارك الكبير،صباح السالم،العدان،القرين،القصور"}, "قطر": {"الدوحة": "الدوحة،الدفنة،الوعب،اللقطة،الغرافة،مشيرب", "الريان": "الريان،الغرافة،الوعب،معيذر", "الوكرة": "الوكرة،الوكير،مسيعيد", "الخور": "الخور،الذخيرة", "الشمال": "مدينة الشمال،الرويس،أبو دلوف", "أم صلال": "أم صلال محمد،أم صلال علي", "الظعاين": "الظعاين،الشحانية", "الشحانية": "الشحانية،دخان"}, "البحرين": {"العاصمة": "المنامة،السيف،الجفير،الحورة،القضيبية", "المحرق": "المحرق،الحد،عراد،البسيتين،سماهيج", "الجنوبية": "الرفاع،مدينة عيسى،الزلاق،عسكر،سترة", "الشمالية": "مدينة حمد،البديع،جدحفص،سار،الدراز"}, "الأردن": {"عمّان": "عمّان،ماركا،صويلح،الجبيهة،سحاب،ناعور،اليادودة", "إربد": "إربد،الرمثا،الحصن،بيت راس،المزار الشمالي", "الزرقاء": "الزرقاء،الرصيفة،الهاشمية،الأزرق", "البلقاء": "السلط،عين الباشا،الشونة الجنوبية،الفحيص", "مادبا": "مادبا،ذيبان", "الكرك": "الكرك،المزار،مؤتة،الأغوار الجنوبية", "الطفيلة": "الطفيلة،بصيرا", "معان": "معان،الشوبك،البتراء", "العقبة": "العقبة", "جرش": "جرش،سوف", "عجلون": "عجلون،كفرنجة", "المفرق": "المفرق،الرويشد"}, "عُمان": {"مسقط": "مسقط،مطرح،بوشر،السيب،العامرات،قريات", "ظفار": "صلالة،طاقة،مرباط،سدح،ثمريت", "مسندم": "خصب،بخاء", "البريمي": "البريمي،محضة،السنينة", "الداخلية": "نزوى،بهلا،سمائل،أدم،إزكي", "شمال الباطنة": "صحار،شناص،لوى،صحم،الخابورة", "جنوب الباطنة": "الرستاق،بركاء،المصنعة،العوابي", "جنوب الشرقية": "صور،جعلان بني بو علي،الكامل والوافي", "شمال الشرقية": "إبراء،بدية،المضيبي،القابل", "الظاهرة": "عبري،ينقل،ضنك", "الوسطى": "هيما،أدم،محوت"}};
+    function cityUpdate() {
+        const dl = $('cityList'); if (!dl) return;
+        const c = $('studentDistr').value, g = $('studentGov').value; const raw = (CITIES[c] && CITIES[c][g]) || '';
+        dl.innerHTML = ''; raw.split('،').filter(Boolean).forEach(x => { const o = document.createElement('option'); o.value = x; dl.appendChild(o); });
+        $('studentCountry').placeholder = raw ? 'البلد ▾' : 'البلد';
+    }
     function geoInit(country, gov) { geoOpts($('studentDistr'), Object.keys(GEO), 'القطر', country); geoGov(gov); }
-    $('studentDistr').addEventListener('change', () => { geoGov(''); });
+    $('studentDistr').addEventListener('change', () => { geoGov(''); dialUpdate(); $('studentCountry').value = ''; cityUpdate(); });
+    $('studentGov').addEventListener('change', () => { $('studentCountry').value = ''; cityUpdate(); });   /* [EN7] تغيير المحافظة يفرّغ البلد ويعرض مدن المحافظة الجديدة */
     fillFormFromStorage();
 
     /* حفظ كل البيانات محليًا + في Firebase عند كل تغيير (حتى لا تضيع) */
     function saveStudentProfile(silent) {
         const name = $('studentName').value.trim();
-        const phone = $('studentPhone').value.trim();
+        const phone = fullPhone();
         const grade = $('studentGrade') ? $('studentGrade').value : '';
         const country = $('studentCountry').value.trim();
         const gov = $('studentGov').value.trim();
@@ -322,7 +339,7 @@
        - نكتب الطلب في codeRequests/<uid> */
     async function requestCode() {
         const name = $('studentName').value.trim();
-        const phone = $('studentPhone').value.trim();
+        const phone = fullPhone();
         const grade = $('studentGrade') ? $('studentGrade').value : '';
         const country = $('studentCountry').value.trim();
         const gov = $('studentGov').value.trim();
@@ -419,7 +436,7 @@
 
     async function submitEntry(quick) {
         const name = $('studentName').value.trim();
-        const phone = $('studentPhone').value.trim();
+        const phone = fullPhone();
         const grade = $('studentGrade') ? $('studentGrade').value : '';
         const country = $('studentCountry').value.trim();
         const gov = $('studentGov').value.trim();
@@ -694,6 +711,8 @@
     }
     $('micBtn').addEventListener('click', toggleMic);
     window.__stuRef = ref; window.__stuMe = () => ({ id: myId, name: myName, phone: myPhone });
+    /* [PR2] واجهة للسبورة تستعملها presenter.js (وضع الطالب الشارح) */
+    window.__stuBoard = { setPen: on => setPen(on), grow: frac => { if (!sbBox) return; const R = sbRegion(), h = Math.round(innerHeight * frac); Object.assign(sbBox, { _h: Math.min(h, R.b - R.t), _w: R.r - R.l, _l: R.l }); sbBox._t = R.b - sbBox._h; sbPlace(false); sbSize(); }, reset: () => { if (sbBox) { sbPlace(true); sbSize(); } } };
     (function () {                                   /* رسائل المدرس + صلاحية التقاط الشاشة */
         const t0 = Date.now();
         const go = () => {
@@ -763,7 +782,7 @@
     /* [SB2] السبورة قابلة للتحريك داخل الحيّز: من الشريط الأيمن (الأدوات) حتى حافة الشاشة اليسرى (السكرول) ومن أسفل الشريط العلوي للأسفل */
     function sbRegion() { const b = document.querySelector('.bot'), tb = document.querySelector('.top-bar'); return { l: 0, r: b ? b.getBoundingClientRect().left : innerWidth - 58, t: tb ? tb.getBoundingClientRect().bottom : 42, b: innerHeight }; }
     function sbPlace(reset) {
-        if (!sbBox) return; const R = sbRegion(), W = R.r - R.l, H = R.b - R.t;
+        if (!sbBox) return;        if (!sbBox) return; const R = sbRegion(), W = R.r - R.l, H = R.b - R.t;
         let w = reset || !sbBox._w ? W : Math.min(sbBox._w, W), h = reset || !sbBox._h ? Math.round(innerHeight / 3) : Math.min(sbBox._h, H);
         let l = reset || sbBox._l == null ? R.l : sbBox._l, t = reset || sbBox._t == null ? R.b - h : sbBox._t;
         l = Math.max(R.l, Math.min(R.r - w, l)); t = Math.max(R.t, Math.min(R.b - h, t));
@@ -781,15 +800,15 @@
         const st = document.createElement('style'); st.textContent =
             '#sBoard{position:fixed;left:0;top:60vh;width:300px;height:33.3vh;z-index:55;background-color:#12170b;background-image:linear-gradient(rgba(190,210,120,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(190,210,120,.07) 1px,transparent 1px);background-size:20px 20px;border:3px solid #f59e0b;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.6);display:none;flex-direction:column;direction:rtl;box-sizing:border-box}' +
             '#sBoard .sbh{cursor:move;touch-action:none;user-select:none;height:32px;flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:0 6px;background:linear-gradient(#64748b,#475569);color:#f1f5f9;font:700 12px Cairo,sans-serif;border-radius:6px 6px 0 0}' +
-            '#sBoard .sbh button{height:24px;min-width:30px;padding:0 6px;white-space:nowrap;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 0 auto;border-radius:6px;border:1px solid #94a3b8;background:#334155;color:#f1f5f9;font:700 12px Cairo,sans-serif;cursor:pointer}' +
-            '#sBoard .sbh button.pc{min-width:26px;padding:0 4px}#sBoard .sbh button.on{background:#f59e0b;color:#1a1405;border-color:#fde047}#sBoard .sbh .sx{background:#7f1d1d;border-color:#fca5a5;margin-right:auto}' +
+            '#sBoard .sbh button,#sBoard .sbf button{height:24px;min-width:30px;padding:0 6px;white-space:nowrap;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 0 auto;border-radius:6px;border:1px solid #94a3b8;background:#334155;color:#f1f5f9;font:700 12px Cairo,sans-serif;cursor:pointer}' +
+            '#sBoard .sbf button.pc{min-width:26px;padding:0 4px}#sBoard .sbf button.on{background:#f59e0b;color:#1a1405;border-color:#fde047}#sBoard .sbh .sx{background:#7f1d1d;border-color:#fca5a5}#sBoard .sbh span{flex:1}#sBoard .sbf{flex:0 0 auto;height:34px;display:flex;align-items:center;gap:6px;padding:0 8px;background:linear-gradient(#475569,#64748b);border-radius:0 0 6px 6px}#sBoard.mn .sbc,#sBoard.mn .sbf{display:none}' +
             '#sBoard .sbc{flex:1;min-height:0;position:relative;overflow:hidden;border-radius:0 0 6px 6px}#penCv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}' +
             '#sBoard .rz{position:absolute;z-index:5;touch-action:none}#sBoard .rz.n,#sBoard .rz.s{left:12px;right:12px;height:12px;cursor:ns-resize}#sBoard .rz.n{top:-6px}#sBoard .rz.s{bottom:-6px}' +
             '#sBoard .rz.e,#sBoard .rz.w{top:12px;bottom:12px;width:12px;cursor:ew-resize}#sBoard .rz.e{right:-6px}#sBoard .rz.w{left:-6px}' +
             '#sBoard .rz.ne,#sBoard .rz.nw,#sBoard .rz.se,#sBoard .rz.sw{width:20px;height:20px}#sBoard .rz.ne{top:-6px;right:-6px;cursor:nesw-resize}#sBoard .rz.nw{top:-6px;left:-6px;cursor:nwse-resize}#sBoard .rz.se{bottom:-6px;right:-6px;cursor:nwse-resize}#sBoard .rz.sw{bottom:-6px;left:-6px;cursor:nesw-resize}';
         document.head.appendChild(st);
         sbBox = document.createElement('div'); sbBox.id = 'sBoard';
-        sbBox.innerHTML = '<div class="sbh"><span>سبورتي</span><button class="pc on" data-c="0" title="قلم أصفر">'+penSvg(SB_COLS[0])+'</button><button class="pc" data-c="1" title="قلم أخضر">'+penSvg(SB_COLS[1])+'</button><button class="pc" data-c="2" title="قلم وردي">'+penSvg(SB_COLS[2])+'</button><button id="sbEr" title="ممحاة">🧽</button><button id="sbClr" title="مسح الكل">🗑</button><button class="sx" id="sbX" title="إغلاق السبورة">✕</button></div><div class="sbc"><canvas id="penCv"></canvas></div>';
+        sbBox.innerHTML = '<div class="sbh"><span>سبورتي</span><button id="sbMn" title="تصغير"><svg viewBox=\'0 0 24 24\' width=\'14\' height=\'14\' fill=\'none\' stroke=\'currentColor\' stroke-width=\'2.4\' stroke-linecap=\'round\' stroke-linejoin=\'round\'><path d=\'M5 12h14\'/></svg></button><button id="sbMx" title="تكبير"><svg viewBox=\'0 0 24 24\' width=\'14\' height=\'14\' fill=\'none\' stroke=\'currentColor\' stroke-width=\'2.4\' stroke-linecap=\'round\' stroke-linejoin=\'round\'><rect x=\'5\' y=\'5\' width=\'14\' height=\'14\' rx=\'1\'/></svg></button><button class="sx" id="sbX" title="إغلاق السبورة"><svg viewBox=\'0 0 24 24\' width=\'14\' height=\'14\' fill=\'none\' stroke=\'currentColor\' stroke-width=\'2.4\' stroke-linecap=\'round\' stroke-linejoin=\'round\'><path d=\'M6 6l12 12M18 6L6 18\'/></svg></button></div><div class="sbc"><canvas id="penCv"></canvas></div><div class="sbf"><button class="pc on" data-c="0" title="قلم أصفر">'+penSvg(SB_COLS[0])+'</button><button class="pc" data-c="1" title="قلم أخضر">'+penSvg(SB_COLS[1])+'</button><button class="pc" data-c="2" title="قلم وردي">'+penSvg(SB_COLS[2])+'</button><button id="sbEr" title="ممحاة">🧽</button><button id="sbClr" title="مسح الكل">🗑</button></div>';
         document.body.appendChild(sbBox); penCv = sbBox.querySelector('#penCv');
         const rr = () => ref('studentInk/' + myId);
         const npos = e => { const r = penCv.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.max(0, (e.clientY - r.top) / r.width)]; };   /* y بوحدة العرض: مقياس واحد = لا تشويه عند تغيير الحجم */
@@ -808,6 +827,9 @@
         penCv.addEventListener('touchstart', e => e.preventDefault(), { passive: false }); penCv.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
         sbBox.querySelector('#sbClr').onclick = () => { sbStrokes = []; sbDraw(); try { rr().remove(); } catch (er) { } };
         sbBox.querySelector('#sbX').onclick = () => setPen(false);
+        /* [PR5] تصغير (الرأس فقط) وتكبير (كل الحيّز) بأيقونات */
+        sbBox.querySelector('#sbMn').onclick = () => { if (!sbBox.classList.contains('mn')) { sbBox._pre = { h: sbBox._h }; sbBox.classList.add('mn'); sbBox._t += sbBox._h - 38; sbBox._h = 38; } else { sbBox.classList.remove('mn'); const h = (sbBox._pre && sbBox._pre.h) || 200; sbBox._t -= h - sbBox._h; sbBox._h = h; } sbPlace(false); sbSize(); };
+        sbBox.querySelector('#sbMx').onclick = () => { sbBox.classList.remove('mn'); const R = sbRegion(); if (sbBox._mx) { Object.assign(sbBox, sbBox._mx); sbBox._mx = null; } else { sbBox._mx = { _l: sbBox._l, _t: sbBox._t, _w: sbBox._w, _h: sbBox._h }; Object.assign(sbBox, { _l: R.l, _t: R.t, _w: R.r - R.l, _h: R.b - R.t }); } sbPlace(false); sbSize(); };
         const hd = sbBox.querySelector('.sbh');
         const act = (mode, e) => { e.preventDefault(); e.stopPropagation(); const sx = e.clientX, sy = e.clientY, o = { l: sbBox._l, t: sbBox._t, w: sbBox._w, h: sbBox._h }, R = sbRegion(), MINW = 170, MINH = 110;
             const mv = ev => { const dx = ev.clientX - sx, dy = ev.clientY - sy; let l = o.l, t = o.t, w = o.w, h = o.h;
@@ -838,7 +860,7 @@
     let shareData = null, shareCv = null;
     function shareDraw() {
         const box = document.getElementById('slideBox'); if (!box) return;
-        if (!shareData || !shareData.strokes) { if (shareCv) shareCv.style.display = 'none'; return; }
+        if (!shareData || !shareData.strokes || shareData.id === myId) {   /* [PR4] الشارح لا يرى نسخة سبورته فوق سبورة المدرس */ if (shareCv) shareCv.style.display = 'none'; return; }
         if (!shareCv || shareCv.parentNode !== box) { shareCv = document.createElement('canvas'); shareCv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:40'; box.appendChild(shareCv); }
         shareCv.style.display = 'block'; const W = Math.max(1, box.clientWidth), H = Math.max(1, box.clientHeight); if (shareCv.width !== W || shareCv.height !== H) { shareCv.width = W; shareCv.height = H; }
         const c = shareCv.getContext('2d'); c.clearRect(0, 0, W, H); c.lineCap = c.lineJoin = 'round';
@@ -856,7 +878,8 @@
         if (!fileOk && viewMode === 'file') viewMode = 'board';
         $('fileBtn').style.display = 'none';
         viewMode = fileReady ? 'file' : 'board';
-        sbListen(); $('penBtn').style.display = ''; $('penBtn').classList.toggle('dis', !tools.pen); if (!tools.pen) penWipe();   /* [SB6] زر السبورة ثابت وخافت عند عدم التفعيل */   /* [RL2] class بدل style (كانت قاعدة !important تُلغي الإخفاء) */
+        sbListen(); $('penBtn').style.display = ''; const penOk = !!(tools.pen || window.__presMine);   /* [PR1] الطالب الشارح يملك السبورة دائمًا */
+        $('penBtn').classList.toggle('dis', !penOk); if (!penOk) penWipe();   /* [SB6] زر السبورة ثابت وخافت عند عدم التفعيل */   /* [RL2] class بدل style (كانت قاعدة !important تُلغي الإخفاء) */
         $('saveBtn').style.display = ''; $('saveBtn').classList.toggle('rail-off', !tools.save);
         if (!tools.save) $('saveMenu').style.display = 'none';
         const hide = viewMode === 'board' && !vis.board;
@@ -1216,9 +1239,11 @@
     function renderMainFree() {            /* تكبير يدوي: نحفظ المقياس ثم نرسم */
         const keep = scale; renderMainWithScale(keep);
     }
+    /* [ZM1] أقل تصغير = حجم السبورة كاملة (لا يصغّر الطالب أكثر من ذلك) */
+    function minScale(pg) { const W = wrap.clientWidth, H = wrap.clientHeight; return (pg && pg.w && pg.h && W > 40 && H > 40) ? Math.min(W / pg.w, H / pg.h) : 0.1; }
     function renderMainWithScale(sc) {
         const pg = pagesData[curId()]; if (!pg) return;   /* [FV1] curId بدل active ليعمل التكبير على الملف */
-        scale = Math.max(0.1, Math.min(5, sc));
+        scale = Math.max(0.1, minScale(pg), Math.min(5, sc));
         box.style.width = Math.round(pg.w * scale) + 'px';
         box.style.height = Math.round(pg.h * scale) + 'px';
         wrap.classList.remove('fit-width'); wrap.style.overflowX = 'auto'; document.body.classList.remove('fit-full');
@@ -1243,7 +1268,7 @@
         }, { passive: true });
         wrap.addEventListener('touchmove', e => {
             if (!on || e.touches.length !== 2) return; e.preventDefault();
-            k = Math.max(0.3 / s0, Math.min(5 / s0, dist(e.touches) / d0)); box.style.transform = 'scale(' + k + ')';
+            const pgm = pagesData[curId()]; k = Math.max(Math.max(0.3, minScale(pgm)) / s0, Math.min(5 / s0, dist(e.touches) / d0)); box.style.transform = 'scale(' + k + ')';
         }, { passive: false });
         const end = e => {
             if (!on || (e.touches && e.touches.length >= 2)) return; on = false;
@@ -1363,7 +1388,7 @@
     const sb = document.getElementById('sideBar'); if (!sb) return;
     const grid = document.getElementById('sbCourses'), H = window.HOME;
     const room = new URLSearchParams(location.search).get('room');
-    if (H && H.courses) grid.innerHTML = H.courses.map(c => '<a class="sb-c" style="background:' + c.color + '" target="_blank" rel="noopener" href="index.html' + (room ? '?room=' + encodeURIComponent(room) : '') + '#courses"><i>' + c.icon + '</i><span>' + String(c.title).split(/\s*—\s*/)[0] + '</span></a>').join('');
+    if (H && H.courses) grid.innerHTML = H.courses.map(c => '<a class="sb-c" style="background:' + c.color + '" target="_blank" rel="noopener" href="student.html' + (room ? '?room=' + encodeURIComponent(room) : '') + '#courses"><i>' + c.icon + '</i><span>' + String(c.title).split(/\s*—\s*/)[0] + '</span></a>').join('');
     if (window.innerWidth < 700) sb.classList.add('hide');
     document.getElementById('sideBtn').addEventListener('click', () => { sb.classList.toggle('hide'); window.dispatchEvent(new Event('resize')); });
     document.getElementById('sideSend').addEventListener('click', () => {
