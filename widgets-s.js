@@ -61,6 +61,7 @@ window.MCWidgetStudent = function (v) {
     }
     cur = v;
     place();
+    if (inst.setInteract) inst.setInteract(!!v.ia);   /* سماح المدرس بالتفاعل: سحب بالماوس فقط */
 
     /* مزامنة الحالة */
     if (v.st) {

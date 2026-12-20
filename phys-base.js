@@ -8,6 +8,7 @@
  *   result(S,c)     : [[رمز, قيمة, وحدة]]  ← الاستنتاجات أعلى يمين الرسم
  *   onInput(S,c,k)  : اختياري، يُستدعى بعد تغيير معامل k
  *   grab            : اختياري { hit(S,c,p), move(S,c,p) } — عند التوقف يسحب المدرس الجسم بيده إلى موضع معين فيبقى فيه (p = إحداثيات الرسم W×H)
+ *   btns:[{a,t,title}] + onBtn(a,S,c,btn) : أزرار إضافية في لوحة المدرس  ·  grabAlways:true يسمح بالسحب باليد أثناء التشغيل  ·  onDestroy(S,c)
  *   save(S,c) / restore(S,c,s) : اختياري، حقول إضافية في الحالة المبثوثة (مثل موضع الكتلة) لمزامنة الطالب
  * العقد نفسه كبقية الإضافات: mount(host, opts) → { el, ct, W, destroy, reset, getState, setState, advance }
  *   opts = { editable, onChange, onScale, onDragStart, onResizeStart, onRotateStart }
@@ -39,7 +40,7 @@
             const el = document.createElement('div');
             el.className = 'mcp-ph' + (ed ? '' : ' ro'); el.style.width = W + 'px'; el.dataset.p = def.name;
             const ctHtml = def.params.map(p => '<label>' + p.label + '<input type="range" data-k="' + p.k + '" min="' + p.min + '" max="' + p.max + '" step="' + p.step + '"><input type="number" data-k="' + p.k + '" step="any"></label>').join('') +
-                '<button data-a="run" title="تشغيل / إيقاف مؤقت">⏯</button><button data-a="stop" title="Stop — إيقاف الحركة والعودة للبداية">⏹</button><button data-a="reset" title="إعادة">↺</button>';
+                (def.btns || []).map(b => '<button data-a="' + b.a + '" title="' + b.title + '">' + b.t + '</button>').join('') + '<button data-a="run" title="تشغيل / إيقاف مؤقت">⏯</button><button data-a="stop" title="Stop — إيقاف الحركة والعودة للبداية">⏹</button><button data-a="reset" title="إعادة">↺</button>';
             el.innerHTML = '<i class="ph-h" data-c="nw"></i><i class="ph-h" data-c="ne"></i><i class="ph-h" data-c="sw"></i><i class="ph-h" data-c="se"></i><i class="ph-rot"></i>' +
                 '<canvas width="' + W * 2 + '" height="' + H * 2 + '" style="height:' + H + 'px"></canvas><div class="gv"></div><div class="rs"></div>' + (ed ? '<div class="ct">' + ctHtml + '</div>' : '');
             host.appendChild(el);
@@ -74,6 +75,20 @@
                 if (def.restore) def.restore(S, c, s);
                 syncUI();
             }
+            let allow = false;   /* [ب1] سماح التفاعل للطالب بالماوس (سحب فقط) */
+            /* [ب2] عند التوقف: سحب الجسم باليد إلى موضع معين فيبقى فيه لالتقاط النتائج — للمدرس دائمًا، وللطالب فقط حين يسمح المدرس (inst.setInteract) */
+                            if (def.grab) {
+                                const toLocal = ev => { const r = cv.getBoundingClientRect(); return { x: (ev.clientX - r.left) / r.width * W, y: (ev.clientY - r.top) / r.height * H }; };
+                                cv.addEventListener('mousedown', e => {
+                                    if (!(ed || allow)) return; if (S.run && !def.grabAlways) return; const p = toLocal(e); if (!def.grab.hit(S, c, p)) return;
+                                    e.preventDefault(); e.stopPropagation();
+                                    def.grab.start && def.grab.start(S, c, p);   /* [ن] اختياري: يُستدعى عند الإمساك فقط */
+                                    const mv = ev => { def.grab.move(S, c, toLocal(ev)); syncUI(); opts.onChange && opts.onChange(getState()); };
+                                    const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
+                                    document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+                                });
+                                cv.addEventListener('mousemove', e => { cv.style.cursor = (ed || allow) && (!S.run || def.grabAlways) && def.grab.hit(S, c, toLocal(e)) ? 'grab' : ''; });
+                            }
             /* ▶ [2] لوحة التحكم (المدرس): تُنقل إلى نافذة المدرس عبر inst.ct، والمعالجة مربوطة بها هي لا بالعنصر الأب */
             if (ed) {
                 ['mousedown', 'pointerdown', 'touchstart', 'click', 'dblclick'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation()));
@@ -91,21 +106,9 @@
                 };
                 ct.addEventListener('input', e => setParam(e.target.dataset && e.target.dataset.k, e.target.value));
                 gv.addEventListener('input', e => setParam(e.target.dataset && e.target.dataset.g, e.target.value));
-                /* [ب2] عند التوقف: سحب الجسم باليد إلى موضع معين فيبقى فيه لالتقاط النتائج */
-                if (def.grab) {
-                    const toLocal = ev => { const r = cv.getBoundingClientRect(); return { x: (ev.clientX - r.left) / r.width * W, y: (ev.clientY - r.top) / r.height * H }; };
-                    cv.addEventListener('mousedown', e => {
-                        if (S.run) return; const p = toLocal(e); if (!def.grab.hit(S, c, p)) return;
-                        e.preventDefault(); e.stopPropagation();
-                        def.grab.start && def.grab.start(S, c, p);   /* [ن] اختياري: يُستدعى عند الإمساك فقط */
-                        const mv = ev => { def.grab.move(S, c, toLocal(ev)); syncUI(); opts.onChange && opts.onChange(getState()); };
-                        const up = () => { document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); };
-                        document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
-                    });
-                    cv.addEventListener('mousemove', e => { cv.style.cursor = !S.run && def.grab.hit(S, c, toLocal(e)) ? 'grab' : ''; });
-                }
                 ct.addEventListener('click', e => {
                     const b = e.target.closest('button'), a = b && b.dataset.a; if (!a) return;
+                    if (def.btns && def.btns.some(q => q.a === a)) { def.onBtn(a, S, c, b); opts.onChange && opts.onChange(getState()); return; }
                     if (a === 'run') { S.run = !S.run; opts.onChange && opts.onChange(getState()); }
                     if (a === 'stop') { S.run = false; doReset(); syncUI(); if (opts.onChange) { const g = getState(); g.resetTs = Date.now(); opts.onChange(g); } }
                     if (a === 'reset') { doReset(); syncUI(); if (opts.onChange) { const g = getState(); g.resetTs = Date.now(); opts.onChange(g); } }
@@ -124,7 +127,7 @@
                 frame();
             }
             syncUI(); raf = requestAnimationFrame(loop);
-            return { el: el, ct: ct, W: W, reset: doReset, getState: getState, setState: setState, destroy: () => { cancelAnimationFrame(raf); el.remove(); },
+            return { el: el, ct: ct, W: W, reset: doReset, getState: getState, setState: setState, setInteract: v => { allow = !!v; cv.style.cursor = ''; }, destroy: () => { cancelAnimationFrame(raf); if (def.onDestroy) def.onDestroy(S, c); el.remove(); },
                      advance: sec => { for (let t = 0; t < sec; t += 0.01) def.step(S, c, 0.01); frame(); } };
         }
         window.MCPlugins[def.name] = { mount: mount, W: W, H: H };
