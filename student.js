@@ -214,6 +214,26 @@
     $('studentDistr').addEventListener('change', () => { geoGov(''); dialUpdate(); $('studentCountry').value = ''; cityUpdate(); });
     $('studentGov').addEventListener('change', () => { $('studentCountry').value = ''; cityUpdate(); });   /* [EN7] تغيير المحافظة يفرّغ البلد ويعرض مدن المحافظة الجديدة */
     fillFormFromStorage();
+    /* [هوية-1] جهاز مشترك: تظهر لافتة باسم صاحب البيانات المحفوظة، و«لست أنا» تمسح بيانات الجهاز (الاسم/الرقم/الكود) وتبدّل الحساب المجهول
+       (فلا يرث الطالب الجديد اسم غيره ولا سبورته القديمة). */
+    (function () {
+        const nm = store.get('mc_name'); if (!nm) return;
+        const ttl = document.querySelector('#formPart .entry-ttl'), bar = document.createElement('div');
+        bar.id = 'whoBar'; bar.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:6px 8px;border-radius:10px;background:rgba(125,211,252,.10);border:1px solid rgba(125,211,252,.28);font:600 12px Cairo,system-ui,sans-serif;color:#cbd5e1;direction:rtl';
+        const b = document.createElement('b'); b.style.color = '#fde68a'; b.textContent = nm;
+        const a = document.createElement('button'); a.type = 'button'; a.textContent = 'لست أنا — مسح'; a.style.cssText = 'border:1px solid #7dd3fc;background:transparent;color:#7dd3fc;border-radius:8px;padding:2px 9px;font:700 12px Cairo,system-ui,sans-serif;cursor:pointer';
+        bar.append('البيانات المحفوظة على هذا الجهاز لـ ', b, ' ', a);
+        if (ttl && ttl.parentNode) ttl.parentNode.insertBefore(bar, ttl.nextSibling);
+        a.addEventListener('click', async () => {
+            ['mc_name', 'mc_phone', 'mc_grade', 'mc_country', 'mc_gov', 'mc_distr', 'mc_code'].forEach(k => store.set(k, ''));
+            ['studentName', 'studentPhone', 'studentCountry', 'studentSecret'].forEach(id => { const el = $(id); if (el) el.value = ''; });
+            if ($('studentGrade')) $('studentGrade').value = '';
+            geoInit('مصر', ''); cityUpdate(); dialUpdate(); updateEntryButton();
+            bar.remove();
+            try { if (firebase.auth && firebase.auth().currentUser) { await firebase.auth().signOut(); const c = await firebase.auth().signInAnonymously(); myId = c.user.uid; } } catch (e) { console.warn('[هوية-1]', e); }
+            toast('تم مسح بيانات الجهاز — اكتب بياناتك');
+        });
+    })();
 
     /* حفظ كل البيانات محليًا + في Firebase عند كل تغيير (حتى لا تضيع) */
     function saveStudentProfile(silent) {
@@ -802,6 +822,7 @@
             '#sBoard .sbh{cursor:move;touch-action:none;user-select:none;height:32px;flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:0 6px;background:linear-gradient(#64748b,#475569);color:#f1f5f9;font:700 12px Cairo,sans-serif;border-radius:6px 6px 0 0}' +
             '#sBoard .sbh button,#sBoard .sbf button{height:24px;min-width:30px;padding:0 6px;white-space:nowrap;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:3px;flex:0 0 auto;border-radius:6px;border:1px solid #94a3b8;background:#334155;color:#f1f5f9;font:700 12px Cairo,sans-serif;cursor:pointer}' +
             '#sBoard .sbf button.pc{min-width:26px;padding:0 4px}#sBoard .sbf button.on{background:#f59e0b;color:#1a1405;border-color:#fde047}#sBoard .sbh .sx{background:#7f1d1d;border-color:#fca5a5}#sBoard .sbh span{flex:1}#sBoard .sbf{flex:0 0 auto;height:34px;display:flex;align-items:center;gap:6px;padding:0 8px;background:linear-gradient(#475569,#64748b);border-radius:0 0 6px 6px}#sBoard.mn .sbc,#sBoard.mn .sbf{display:none}' +
+            '#sBoard #sbEr,#sBoard #sbClr,#sBoard #sbX{display:none}' +   /* [سبورة-3] لا ممحاة ولا مسح ولا إغلاق عند الطالب */
             '#sBoard .sbc{flex:1;min-height:0;position:relative;overflow:hidden;border-radius:0 0 6px 6px}#penCv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}' +
             '#sBoard .rz{position:absolute;z-index:5;touch-action:none}#sBoard .rz.n,#sBoard .rz.s{left:12px;right:12px;height:12px;cursor:ns-resize}#sBoard .rz.n{top:-6px}#sBoard .rz.s{bottom:-6px}' +
             '#sBoard .rz.e,#sBoard .rz.w{top:12px;bottom:12px;width:12px;cursor:ew-resize}#sBoard .rz.e{right:-6px}#sBoard .rz.w{left:-6px}' +
@@ -878,8 +899,9 @@
         if (!fileOk && viewMode === 'file') viewMode = 'board';
         $('fileBtn').style.display = 'none';
         viewMode = fileReady ? 'file' : 'board';
-        sbListen(); $('penBtn').style.display = ''; const penOk = !!(tools.pen || window.__presMine);   /* [PR1] الطالب الشارح يملك السبورة دائمًا */
-        $('penBtn').classList.toggle('dis', !penOk); if (!penOk) penWipe();   /* [SB6] زر السبورة ثابت وخافت عند عدم التفعيل */   /* [RL2] class بدل style (كانت قاعدة !important تُلغي الإخفاء) */
+        sbListen(); const penOk = !!(tools.pen || window.__presMine);   /* [PR1] الطالب الشارح يملك السبورة دائمًا */
+        /* [سبورة-2] تظهر سبورة الطالب تلقائيًا حين يفعّلها المدرس وتُخفى (دون مسح خطوطه) حين يوقفها؛ لا زر عند الطالب ولا حذف من جهته */
+        if (penOk !== penOn) setPen(penOk);   /* [SB6] زر السبورة ثابت وخافت عند عدم التفعيل */   /* [RL2] class بدل style (كانت قاعدة !important تُلغي الإخفاء) */
         $('saveBtn').style.display = ''; $('saveBtn').classList.toggle('rail-off', !tools.save);
         if (!tools.save) $('saveMenu').style.display = 'none';
         const hide = viewMode === 'board' && !vis.board;
@@ -1088,6 +1110,7 @@
     /* رسم قطعة قلم مباشرة فوق الصفحة */
     function drawSeg(d, last) {
         const p = d.p, n = p.length / 2;
+        { const pgA = pagesData[curId()]; if (pgA && p.length >= 2) { const sd = p[p.length - 2] < pgA.w / 2 ? 1 : 2; if (sd !== autoSide) { autoSide = sd; if (colMode === 3 && colOn()) requestAnimationFrame(() => { try { renderMain(); } catch (e) { } }); } } }   /* [عمود-6] يتبع نصف الكتابة */
         liveCx.save();
         liveCx.lineCap = 'round'; liveCx.lineJoin = 'round';
         liveCx.strokeStyle = d.c; liveCx.fillStyle = d.c; liveCx.lineWidth = d.w || 4;
@@ -1120,6 +1143,11 @@
         }
     }
 
+    let colMode = 3;   /* [عمود-3] 3 تلقائي (يتبع نصف المدرس)، 0 كامل، 1 العمود الأيسر، 2 العمود الأيمن */
+    let autoSide = 1;   /* [عمود-4] النصف الذي يكتب فيه المدرس الآن: 1 أيسر، 2 أيمن */
+    function colReset() { if (colMode) { colMode = 0; $('flipBtn').querySelector('.bl').textContent = 'كامل'; } }
+    const colEff = () => colMode === 3 ? autoSide : colMode;
+    const colOn = () => !!colMode;   /* [عمود-5] النصفان سبورتان: يظهر النصف الذي يكتب فيه المدرس فقط */
     function computeScale(pg) {
         /* [FV1] الملف: يبدأ بحجمه الطبيعي 100% عند left=0 / top=0 ثابتًا (لا يتبع تكبير المدرس ولا تمريره)، وزر Fit يلاءم الصفحة كاملة فلا حاجة لتحريك الشاشة */
         const isF = viewMode === 'file';
@@ -1131,10 +1159,11 @@
         wrap.style.overflowX = (!isF && mode === 'width') ? 'hidden' : 'auto';
         wrap.style.background = (!isF && mode === 'width') ? (pg.bg || '') : '';   /* عند ملاءمة العرض تمتد خلفية السبورة */
         const natK = (isF && fileMeta && fileMeta.mode === 'pdf') ? 96 / 72 : 1;   /* [NK1] الحجم الطبيعي للـPDF عند المعلم = 96/72 (وليس 1) فكان يظهر أصغر */
-        if (mode === 'one') scale = natK;
+        if (colOn() && !isF) { scale = (wrap.clientWidth || W) / (pg.w / 2); wrap.style.overflowX = colMode === 3 ? 'hidden' : 'auto'; wrap.classList.remove('fit-width'); wrap.style.background = pg.bg || ''; }   /* [عمود-1] عرض نصف الصفحة */
+        else if (mode === 'one') scale = natK;
         else if (mode === 'width') { scale = W / pg.w; if (pg.h * scale > H) scale = (W - sb) / pg.w; }   /* [MC2] بلا هوامش */
         else if (mode === 'page') scale = Math.min(wrap.clientWidth / pg.w, H / pg.h);
-        if (pg.zoom && !isF) { mode = 'one'; scale = pg.zoom; wrap.style.overflowX = 'auto'; wrap.classList.remove('fit-width'); wrap.style.background = ''; }
+        if (pg.zoom && !isF && !colOn()) { mode = 'one'; scale = pg.zoom; wrap.style.overflowX = 'auto'; wrap.classList.remove('fit-width'); wrap.style.background = ''; }
         scale = Math.max(0.1, Math.min(5, scale));
         const next = { one: 'Fit', width: '100%', page: '100%', free: '100%', auto: 'Fit' };
         $('fitBtn').querySelector('.bl').textContent = next[mode] || '100%';
@@ -1168,8 +1197,14 @@
         redrawLive();
         $('zoomVal').textContent = Math.round(scale / ((viewMode === 'file' && fileMeta && fileMeta.mode === 'pdf') ? 96 / 72 : 1) * 100) + '%';
         if (viewMode !== 'file') $('curNum').textContent = order.indexOf(active) + 1;
-        if (changed) applyView();
+        if (colOn() && viewMode !== 'file') { const mx = Math.max(0, wrap.scrollWidth - wrap.clientWidth), rtl = getComputedStyle(wrap).direction === 'rtl'; const left = colEff() === 1; wrap.scrollLeft = rtl ? (left ? -mx : 0) : (left ? 0 : mx); }   /* [عمود-2] */
+        else if (changed) applyView();
     }
+    $('flipBtn').addEventListener('click', () => {
+        colMode = (colMode + 1) % 4;
+        $('flipBtn').querySelector('.bl').textContent = ['كامل', 'عمود 1', 'عمود 2', 'تلقائي'][colMode];
+        renderMain();
+    });
 
     /* ════════ قائمة الشرائح (مصغّرات من نفس الرسم) ════════ */
     const thumbs = {};   /* id → { cv, ts } */
@@ -1233,7 +1268,7 @@
     }
     $('prevBtn').addEventListener('click', () => step(-1));
     $('nextBtn').addEventListener('click', () => step(1));
-    $('penBtn').addEventListener('click', () => { if ($('penBtn').classList.contains('dis')) return; setPen(!penOn); });
+    /* [سبورة-1] لا زر سبورة عند الطالب: تظهر سبورته وحدها حين يفعّلها المدرس */
     $('zoomIn').addEventListener('click', () => { if (viewMode === 'file') fitF = 'free'; else fitMode = 'free'; scale *= 1.15; renderMainFree(); });
     $('zoomOut').addEventListener('click', () => { if (viewMode === 'file') fitF = 'free'; else fitMode = 'free'; scale /= 1.15; renderMainFree(); });
     function renderMainFree() {            /* تكبير يدوي: نحفظ المقياس ثم نرسم */
@@ -1242,6 +1277,7 @@
     /* [ZM1] أقل تصغير = حجم السبورة كاملة (لا يصغّر الطالب أكثر من ذلك) */
     function minScale(pg) { const W = wrap.clientWidth, H = wrap.clientHeight; return (pg && pg.w && pg.h && W > 40 && H > 40) ? Math.min(W / pg.w, H / pg.h) : 0.1; }
     function renderMainWithScale(sc) {
+        colReset();
         const pg = pagesData[curId()]; if (!pg) return;   /* [FV1] curId بدل active ليعمل التكبير على الملف */
         scale = Math.max(0.1, minScale(pg), Math.min(5, sc));
         box.style.width = Math.round(pg.w * scale) + 'px';
@@ -1283,15 +1319,14 @@
         ['gesturestart', 'gesturechange', 'gestureend'].forEach(g => document.addEventListener(g, e => e.preventDefault()));   /* iOS: لا يكبّر الصفحة كلها */
     })();
     $('fitBtn').addEventListener('click', () => {
+        colReset();
         const m = $('fitBtn').dataset.mode || 'one';
         if (viewMode === 'file') fitF = (m === 'page') ? 'one' : 'page';   /* [FV1] ملف: 100% ⇄ Fit كامل الصفحة */
         else fitMode = (m === 'one') ? 'width' : 'one';
         renderMain();
     });
     $('followBtn').addEventListener('click', () => { if (teacherCur) { active = teacherCur; renderList(); renderMain(); } });
-    $('fsBtn').addEventListener('click', () => {
-        document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => { });
-    });
+    /* [ملء-1] حُذف زر ملء الشاشة عند الطالب */
 
     const panel = $('slidesPanel');
 /* إرسال الواجب (صورة أو PDF) للمدرس */
