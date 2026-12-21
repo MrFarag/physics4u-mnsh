@@ -653,9 +653,9 @@
         let done = false; try { done = !!localStorage.getItem('mc_exam_' + v.id); } catch (e) { }
         if (done || sWin) return;
         try { const me = window.__stuMe && window.__stuMe(); if (v.to && me && !v.to[me.id]) return; } catch (e) { }
-        sBtn = document.createElement('button'); sBtn.className = 'xs-btn'; sBtn.textContent = '📝 تحميل الاختبار وبدء الحل — ' + v.dur + ' دقيقة';
+        sBtn = document.createElement('button'); sBtn.className = 'bb bb-exam'; sBtn.title = 'تحميل الاختبار وبدء الحل — ' + v.dur + ' دقيقة'; sBtn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg><span class="bl">اختبار</span>';   /* [اخ-1] زر في الشريط الجانبي بنفس ألوان الأزرار */
         sBtn.onclick = () => { sBtn.remove(); sBtn = null; start(v); };
-        (document.querySelector('.top-bar') || document.body).appendChild(sBtn);   /* [ST1] داخل الشريط العلوي */
+        { const rl = document.querySelector('footer.bot'), sd = document.getElementById('sideBtn'); if (rl) rl.insertBefore(sBtn, sd || null); else document.body.appendChild(sBtn); }   /* [اخ-1] */
     };
     function start(v) {
         const w = win({ title: 'اختبار — ' + v.dur + ' دقيقة', side: false, w: Math.min(innerWidth - 20, 820), h: Math.min(innerHeight - 20, 900) });

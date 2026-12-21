@@ -42,8 +42,13 @@
     for(j=0;j<8;j++)H[j]=(H[j]+a[j])|0;}
     return H.map(function(x){return('00000000'+(x>>>0).toString(16)).slice(-8);}).join('');}
     const l9 = x => String(x || '').replace(/\D/g, '').slice(-9);
-    async function idxCheck(code, phone) {   /* 'ok' | 'phone' (الكود موجود لرقم آخر) | 'none' */
-        try { const v = (await ref('codeIndex/' + sha('c|' + code)).once('value')).val(); if (!v) return 'none'; return v === sha(code + '|' + l9(phone)) ? 'ok' : 'phone'; } catch (e) { console.warn('[codeIndex]', e); return 'err'; }
+    /* [كود-1] التحقق بلا قراءة أي كود: الطالب يكتب محاولة rooms/live/codeTry/<uid>={c,p} وقاعدة Firebase وحدها تقارنها بما نشره المعلم في codeCheck (لا يملك الطالب صلاحية قراءته). نجاح الكتابة = الكود والرقم صحيحان. */
+    async function idxCheck(code, phone) {   /* 'ok' | 'none' | 'err' */
+        try {
+            const k = String(code || '').trim().replace(/[.#$\[\]\/]/g, '_'), p9 = l9(phone), uid = firebase.auth().currentUser && firebase.auth().currentUser.uid;
+            if (!k || p9.length < 6 || !uid) return 'none';
+            await ref('codeTry/' + uid).set({ c: k, p: p9, ts: Date.now() }); return 'ok';
+        } catch (e) { return (e && /PERMISSION_DENIED|permission/i.test(String(e.code || e.message))) ? 'none' : 'err'; }
     }
     const $ = id => document.getElementById(id);
     const toArr = o => Array.isArray(o) ? o.filter(Boolean) : Object.values(o || {});
@@ -214,26 +219,7 @@
     $('studentDistr').addEventListener('change', () => { geoGov(''); dialUpdate(); $('studentCountry').value = ''; cityUpdate(); });
     $('studentGov').addEventListener('change', () => { $('studentCountry').value = ''; cityUpdate(); });   /* [EN7] تغيير المحافظة يفرّغ البلد ويعرض مدن المحافظة الجديدة */
     fillFormFromStorage();
-    /* [هوية-1] جهاز مشترك: تظهر لافتة باسم صاحب البيانات المحفوظة، و«لست أنا» تمسح بيانات الجهاز (الاسم/الرقم/الكود) وتبدّل الحساب المجهول
-       (فلا يرث الطالب الجديد اسم غيره ولا سبورته القديمة). */
-    (function () {
-        const nm = store.get('mc_name'); if (!nm) return;
-        const ttl = document.querySelector('#formPart .entry-ttl'), bar = document.createElement('div');
-        bar.id = 'whoBar'; bar.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:6px 8px;border-radius:10px;background:rgba(125,211,252,.10);border:1px solid rgba(125,211,252,.28);font:600 12px Cairo,system-ui,sans-serif;color:#cbd5e1;direction:rtl';
-        const b = document.createElement('b'); b.style.color = '#fde68a'; b.textContent = nm;
-        const a = document.createElement('button'); a.type = 'button'; a.textContent = 'لست أنا — مسح'; a.style.cssText = 'border:1px solid #7dd3fc;background:transparent;color:#7dd3fc;border-radius:8px;padding:2px 9px;font:700 12px Cairo,system-ui,sans-serif;cursor:pointer';
-        bar.append('البيانات المحفوظة على هذا الجهاز لـ ', b, ' ', a);
-        if (ttl && ttl.parentNode) ttl.parentNode.insertBefore(bar, ttl.nextSibling);
-        a.addEventListener('click', async () => {
-            ['mc_name', 'mc_phone', 'mc_grade', 'mc_country', 'mc_gov', 'mc_distr', 'mc_code'].forEach(k => store.set(k, ''));
-            ['studentName', 'studentPhone', 'studentCountry', 'studentSecret'].forEach(id => { const el = $(id); if (el) el.value = ''; });
-            if ($('studentGrade')) $('studentGrade').value = '';
-            geoInit('مصر', ''); cityUpdate(); dialUpdate(); updateEntryButton();
-            bar.remove();
-            try { if (firebase.auth && firebase.auth().currentUser) { await firebase.auth().signOut(); const c = await firebase.auth().signInAnonymously(); myId = c.user.uid; } } catch (e) { console.warn('[هوية-1]', e); }
-            toast('تم مسح بيانات الجهاز — اكتب بياناتك');
-        });
-    })();
+    /* [هوية-1] حُذفت لافتة «لست أنا — مسح» بطلب المعلم */
 
     /* حفظ كل البيانات محليًا + في Firebase عند كل تغيير (حتى لا تضيع) */
     function saveStudentProfile(silent) {
@@ -261,7 +247,7 @@
 
     const TEMP_QUICK = true;
     if (!IS_TEST && !LOCAL_MODE) {
-        $('studentSecret').type = 'text'; $('studentSecret').placeholder = 'كود الاشتراك (إن وُجد)'; $('studentSecret').autocomplete = 'off';
+        $('studentSecret').type = 'password';   /* [كود-4] الكود لا يظهر على الشاشة */ $('studentSecret').placeholder = 'كود الاشتراك (إن وُجد)'; $('studentSecret').autocomplete = 'off';
         $('secretErr').textContent = '';
         if (firebase.auth) firebase.auth().signInAnonymously().then(async c => {
             myId = c.user.uid; authReady = true;
@@ -272,8 +258,7 @@
                 if (savedCode && savedCode.length > 2) {
                     /* نتأكد إن كان الكود لا يزال صالحاً في Firebase */
                     try {
-                        const c = (await db.ref('codes/' + savedCode).once('value').catch(() => ({ val: () => null }))).val();
-                        const ix = (c && c.item === 'live') ? 'ok' : await idxCheck(savedCode, $('studentPhone').value);
+                        const ix = await idxCheck(savedCode, $('studentPhone').value);   /* [كود-2] لا قراءة للأكواد */
                         if (ix === 'ok') {
                             $('studentSecret').value = savedCode;
                             updateEntryButton();
@@ -341,14 +326,7 @@
         /* 1) الفهرس المُشفَّر (كود + رقم الواتس المسجَّلان عند المعلم، والمفعَّلان فقط) */
         let valid = false, st = await idxCheck(code, $('studentPhone').value);
         if (st === 'ok') valid = true;
-        /* 2) اشتراكات الجذر codes/ (النظام القديم) */
-        if (!valid && st !== 'phone') {
-            try {
-                const c = (await db.ref('codes/' + code).once('value')).val();
-                if (c && c.item === 'live') valid = true;
-            } catch (e) { /* قد تمنع القواعد */ }
-        }
-        if (!valid) throw new Error(st === 'phone' ? 'هذا الكود مسجَّل لرقم واتس آخر' : st === 'err' ? 'تعذّر التحقق من الكود الآن (إعدادات الخادم) — أبلغ المدرس' : 'الكود غير صحيح أو غير مفعّل — تأكد من الكود ومن رقم الواتس المسجَّل');
+        if (!valid) throw new Error(st === 'err' ? 'تعذّر التحقق من الكود الآن (إعدادات الخادم) — أبلغ المدرس' : 'الكود غير صحيح أو غير مفعّل — تأكد من الكود ومن رقم الواتس المسجَّل');
         /* الكود صحيح → نحفظه محليًا للزيارات القادمة */
         store.set('mc_code', code);
         return true;
@@ -416,19 +394,7 @@
         const btn = $('entryBtn');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ جارٍ الإرسال…'; }
 
-        /* نحذف أي كود قديم مرتبط برقم الواتس هذا في codesByPhone/<phone> */
-        try {
-            const oldCodeSnap = await db.ref('codesByPhone/' + phone).once('value');
-            if (oldCodeSnap.exists()) {
-                const oldCode = oldCodeSnap.val();
-                if (oldCode && typeof oldCode === 'string') {
-                    /* نحذف الربط القديم */
-                    await db.ref('codesByPhone/' + phone).remove();
-                    /* نحذف الكود القديم نفسه إن لم يعد مرتبطاً بأحد */
-                    await db.ref('codes/' + oldCode).remove();
-                }
-            }
-        } catch (e) { console.warn('[requestCode] تعذّر حذف الكود القديم:', e); }
+        /* [كود-3] حُذفت قراءة codesByPhone: كانت تكشف كود شخص آخر لأي طالب يكتب رقمه */
 
         /* نكتب الطلب في rooms/live/codeRequests/<uid> */
         const reqData = {
