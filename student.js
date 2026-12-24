@@ -1032,6 +1032,7 @@
     }
     function onLive(snap) {
         const d = snap.val();
+        if (d && d.k === 'lz') { lzIn(d); return; }   /* [قلم-2] قلم الشرح المؤقت: لا يدخل segs ولا الصفحة */
         if (!d || !d.p || !d.p.length) return;
         const pg = pagesData[d.sl];
         if (pg && d.t <= pg.ts) return;                  /* دخل سابقًا في الصفحة */
@@ -1039,6 +1040,47 @@
         if (segs.length > 3000) segs.shift();
         if (d.sl === curId() && pagesData[d.sl]) { setLiveTransform(); drawSeg(d, lastPt); }
     }
+    /* ════════ [قلم-2] قلم الشرح الفسفوري (مؤقت): 3 ألوان، شفافية 75% ثم يتلاشى بعد رفع المعلم يده ════════ */
+    const lzT0 = Date.now() + 2500, lzS = {};   /* مقاطع قديمة وصلت عند فتح الصفحة تُهمل */
+    let lzCv = null, lzCx = null, lzTmp = null, lzTx = null, lzRaf = 0;
+    const LZ_FADE = 1400, LZ_A = 0.75, LZ_W = 26;   /* 7 مم ≈ 26 بكسل من صفحة 794 */
+    function lzIn(d) {
+        if (Date.now() < lzT0 || d.sl !== curId()) return;
+        let s = lzS[d.id]; if (!s) { s = lzS[d.id] = { pts: [], up: 0 }; }
+        const p = d.p || []; for (let i = 0; i + 1 < p.length; i += 2) s.pts.push({ x: p[i], y: p[i + 1] });
+        if (s.pts.length) { const pg = pagesData[curId()], sd = s.pts[s.pts.length - 1].x < (pg ? pg.w : 794) / 2 ? 1 : 2; if (sd !== autoSide) { autoSide = sd; if (colMode === 3) requestAnimationFrame(() => { try { renderMain(); } catch (e) { } }); } }
+        if (d.e) s.up = performance.now();
+        lzLoop();
+    }
+    function lzLoop() {
+        if (lzRaf) return;
+        if (!lzCv) {
+            lzCv = document.createElement('canvas'); lzCv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5';
+            box.appendChild(lzCv); lzCx = lzCv.getContext('2d'); lzTmp = document.createElement('canvas'); lzTx = lzTmp.getContext('2d');
+        }
+        const f = () => {
+            lzRaf = 0; const pg = pagesData[curId()]; if (!pg) return;
+            const w = box.clientWidth, h = box.clientHeight, k = w / pg.w;
+            if (lzCv.width !== w || lzCv.height !== h) { lzCv.width = lzTmp.width = w; lzCv.height = lzTmp.height = h; }
+            lzCx.setTransform(1, 0, 0, 1, 0, 0); lzCx.clearRect(0, 0, w, h);
+            const now = performance.now(); let any = false;
+            Object.keys(lzS).forEach(id => {
+                const s = lzS[id];
+                if (s.up && now - s.up >= LZ_FADE) { delete lzS[id]; return; }
+                any = true; const a = s.up ? LZ_A * (1 - (now - s.up) / LZ_FADE) : LZ_A;
+                lzTx.setTransform(k, 0, 0, k, 0, 0); lzTx.clearRect(0, 0, pg.w, pg.h); lzTx.lineCap = lzTx.lineJoin = 'round';
+                [[LZ_W, '#9333ea'], [LZ_W * 0.8, '#b05cf0'], [LZ_W * 0.5, '#fb923c']].forEach(l => {
+                    lzTx.strokeStyle = l[1]; lzTx.lineWidth = l[0]; lzTx.beginPath(); lzTx.moveTo(s.pts[0].x, s.pts[0].y);
+                    if (s.pts.length === 1) lzTx.lineTo(s.pts[0].x + .01, s.pts[0].y); else for (let i = 1; i < s.pts.length; i++) lzTx.lineTo(s.pts[i].x, s.pts[i].y);
+                    lzTx.stroke();
+                });
+                lzCx.globalAlpha = a; lzCx.drawImage(lzTmp, 0, 0); lzCx.globalAlpha = 1;
+            });
+            if (any) lzRaf = requestAnimationFrame(f);
+        };
+        lzRaf = requestAnimationFrame(f);
+    }
+
     function onLiveShape(snap) {
         const d = snap.val();
         if (!d) { shapePrev = null; redrawLive(); return; }
