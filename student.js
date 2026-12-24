@@ -612,10 +612,32 @@
         ref('rtc/s2t_stu_offer/' + myId).remove(); ref('rtc/s2t_stu_ice/' + myId).remove();
         setMicState('idle');
     }
+    /* [رنين-3] تنبيه الطالب عند اتصال المعلم (إعطاؤه المايك): نغمة + اهتزاز + إشعار المتصفح + وميض عنوان التبويب.
+       يعمل ما دامت الصفحة مفتوحة حتى لو في تبويب خلفي أو والشاشة مقفلة جزئيًا؛ لا يعمل إن أُغلقت الصفحة تمامًا (يلزم خادم إشعارات) */
+    let micSeen = false, ringCx = null, ringTitle = document.title, ringTm = 0;
+    function ringMe(msg) {
+        try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) { ringCx = ringCx || new AC(); if (ringCx.state === 'suspended') ringCx.resume();
+                [[880, 0], [660, .25], [880, .5], [660, .75], [880, 1], [660, 1.25]].forEach(q => { const o = ringCx.createOscillator(), g = ringCx.createGain(), t = ringCx.currentTime + q[1]; o.frequency.value = q[0]; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22); o.connect(g); g.connect(ringCx.destination); o.start(t); o.stop(t + 0.24); }); }
+        } catch (e) { }
+        try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (e) { }
+        try { if (window.Notification && Notification.permission === 'granted' && document.hidden) new Notification('MASTER PHYSICS', { body: msg, tag: 'mc-call', renotify: true }); } catch (e) { }
+        try { clearInterval(ringTm); let n = 0; ringTm = setInterval(() => { document.title = (n++ % 2 ? ringTitle : '📞 ' + msg); if (n > 20 || !document.hidden && n > 6) { clearInterval(ringTm); document.title = ringTitle; } }, 700); } catch (e) { }
+        try { toast(msg); } catch (e) { }
+    }
+    /* طلب إذن الإشعارات والصوت مرة واحدة عند أول لمسة (شرط المتصفح) */
+    document.addEventListener('pointerdown', function once() {
+        document.removeEventListener('pointerdown', once);
+        try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) { ringCx = ringCx || new AC(); ringCx.resume(); } } catch (e) { }
+        try { if (window.Notification && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { }
+    }, { once: true });
     function watchMicPermission() {
         ref('micPermissions/' + myId).on('value', async snap => {
             const prevAllowed = micAllowed;
             micAllowed = !!(snap.val() && snap.val().allowed);
+            if (micAllowed && !prevAllowed && micSeen) ringMe('المعلم يتصل بك الآن');   /* [رنين-3] */
+            micSeen = true;
             if (micAllowed) {
                 if (!prevAllowed && selfMuted) { selfMuted = false; ref('micSelf/' + myId).remove(); }   /* إذن جديد من المدرس بعد كتمي لنفسي */
                 wasAllowed = true;
@@ -1043,7 +1065,7 @@
     /* ════════ [قلم-2] قلم الشرح الفسفوري (مؤقت): 3 ألوان، شفافية 75% ثم يتلاشى بعد رفع المعلم يده ════════ */
     const lzT0 = Date.now() + 2500, lzS = {};   /* مقاطع قديمة وصلت عند فتح الصفحة تُهمل */
     let lzCv = null, lzCx = null, lzTmp = null, lzTx = null, lzRaf = 0;
-    const LZ_FADE = 1400, LZ_A = 0.75, LZ_W = 26;   /* 7 مم ≈ 26 بكسل من صفحة 794 */
+    const LZ_FADE = 2400, LZ_A = 0.5, LZ_W = 26;   /* 7 مم ≈ 26 بكسل من صفحة 794 */
     function lzIn(d) {
         if (Date.now() < lzT0 || d.sl !== curId()) return;
         let s = lzS[d.id]; if (!s) { s = lzS[d.id] = { pts: [], up: 0 }; }
@@ -1051,6 +1073,16 @@
         if (s.pts.length) { const pg = pagesData[curId()], sd = s.pts[s.pts.length - 1].x < (pg ? pg.w : 794) / 2 ? 1 : 2; if (sd !== autoSide) { autoSide = sd; if (colMode === 3) requestAnimationFrame(() => { try { renderMain(); } catch (e) { } }); } }
         if (d.e) s.up = performance.now();
         lzLoop();
+    }
+    /* [مستطيل] شريط مستوي الأضلاع: أطراف مسطحة وزوايا مستديرة قليلًا (نصف قطر ~3 بكسل) */
+    function lzBand(c, pts, w, col) {
+        const r = Math.min(3, w / 2); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = w; c.lineCap = 'butt'; c.lineJoin = 'miter'; c.miterLimit = 2;
+        c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+        if (pts.length > 1) { for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y); c.stroke(); }
+        const cap = (p, q) => { const a = Math.atan2(p.y - q.y, p.x - q.x); c.save(); c.translate(p.x, p.y); c.rotate(a); c.beginPath(); c.moveTo(-2 * r, -w / 2); c.lineTo(-r, -w / 2); c.lineTo(0, -w / 2 + r); c.lineTo(0, w / 2 - r); c.lineTo(-r, w / 2); c.lineTo(-2 * r, w / 2); c.closePath(); c.fill(); c.restore(); };
+        const n = pts.length, far = (i, d) => pts[Math.max(0, Math.min(n - 1, i + d))];
+        if (n === 1) { cap({ x: pts[0].x + r, y: pts[0].y }, { x: pts[0].x - 1, y: pts[0].y }); return; }
+        cap(pts[n - 1], far(n - 1, -4)); cap(pts[0], far(0, 4));
     }
     function lzLoop() {
         if (lzRaf) return;
@@ -1068,12 +1100,8 @@
                 const s = lzS[id];
                 if (s.up && now - s.up >= LZ_FADE) { delete lzS[id]; return; }
                 any = true; const a = s.up ? LZ_A * (1 - (now - s.up) / LZ_FADE) : LZ_A;
-                lzTx.setTransform(k, 0, 0, k, 0, 0); lzTx.clearRect(0, 0, pg.w, pg.h); lzTx.lineCap = lzTx.lineJoin = 'round';
-                [[LZ_W, '#9333ea'], [LZ_W * 0.8, '#b05cf0'], [LZ_W * 0.5, '#fb923c']].forEach(l => {
-                    lzTx.strokeStyle = l[1]; lzTx.lineWidth = l[0]; lzTx.beginPath(); lzTx.moveTo(s.pts[0].x, s.pts[0].y);
-                    if (s.pts.length === 1) lzTx.lineTo(s.pts[0].x + .01, s.pts[0].y); else for (let i = 1; i < s.pts.length; i++) lzTx.lineTo(s.pts[i].x, s.pts[i].y);
-                    lzTx.stroke();
-                });
+                lzTx.setTransform(k, 0, 0, k, 0, 0); lzTx.clearRect(0, 0, pg.w, pg.h);
+                [[LZ_W, '#9333ea'], [LZ_W * 0.8, '#b05cf0'], [LZ_W * 0.5, '#fb923c']].forEach(l => lzBand(lzTx, s.pts, l[0], l[1]));
                 lzCx.globalAlpha = a; lzCx.drawImage(lzTmp, 0, 0); lzCx.globalAlpha = 1;
             });
             if (any) lzRaf = requestAnimationFrame(f);
